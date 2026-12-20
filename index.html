@@ -52,7 +52,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .hours b{display:block;font-size:17px;color:var(--ink)}.hours small{display:block;color:var(--mute);font-size:12px}
 .hours .r{color:var(--rain);font-weight:700;font-size:13px}
 svg.chart{width:100%;height:auto;display:block;margin-top:10px;overflow:visible}
-svg text{fill:var(--mute);font:600 11px 'Source Sans 3',sans-serif}
+svg text{fill:var(--mute);font:600 var(--fs,11px) 'Source Sans 3',sans-serif}
 .wi{width:1em;height:1em;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .wi .s{stroke:var(--sun)}.wi .w{stroke:var(--rain)}.wi .b{fill:var(--sun);stroke:none}
 .days{display:grid;gap:0;border-top:1px solid var(--line)}
@@ -128,7 +128,7 @@ footer a{color:inherit}
 <section class="panel" aria-labelledby="t-14">
 <span class="tag" id="t-14">14 dias</span>
 <p class="line" id="fLine" style="margin-top:0"></p>
-<svg class="chart" id="fChart" viewBox="0 0 640 230" role="img" aria-label="Gráfico de mínimas, máximas e chuva para 14 dias"></svg>
+<svg class="chart" id="fChart" viewBox="0 0 640 250" role="img" aria-label="Gráfico de mínimas, máximas e chuva para 14 dias"></svg>
 <div class="legend"><span><i style="background:var(--hot)"></i>Máxima</span><span><i style="background:var(--cold)"></i>Mínima</span><span><i style="background:var(--rain)"></i>Chuva (mm)</span></div>
 <div class="days" id="days14" style="margin-top:14px"></div>
 </section>
@@ -137,7 +137,7 @@ footer a{color:inherit}
 <span class="tag" id="t-m">modelos comparados</span>
 <p class="sub" style="margin-top:0">Máxima prevista por três modelos globais. Quando as linhas se afastam, a previsão é mais incerta.</p>
 <svg class="chart" id="mChart" viewBox="0 0 640 210" role="img" aria-label="Comparação das máximas entre os modelos ECMWF, GFS e ICON"></svg>
-<div class="legend"><span><i style="background:var(--hot)"></i>ECMWF (Europa)</span><span><i style="background:var(--cold)"></i>GFS (EUA)</span><span><i style="background:var(--pink)"></i>ICON (Alemanha)</span></div>
+<div class="legend"><span><i style="background:var(--hot)"></i>ECMWF (Europa)</span><span><i style="background:var(--cold)"></i>GFS (EUA)</span><span><i style="background:var(--pink)"></i>ICON (Alemanha, até 7 dias)</span></div>
 </section>
 
 <section class="panel" aria-labelledby="t-c">
@@ -182,7 +182,7 @@ const DEF = { lat: -17.8814, lon: -51.7144, name: "Jataí, GO" };
 const $ = id => document.getElementById(id);
 const WMO = {0:"Céu limpo",1:"Poucas nuvens",2:"Parcialmente nublado",3:"Nublado",45:"Neblina",48:"Neblina com geada",51:"Garoa fraca",53:"Garoa",55:"Garoa forte",
   56:"Garoa gelada",57:"Garoa gelada",61:"Chuva fraca",63:"Chuva",65:"Chuva forte",66:"Chuva gelada",67:"Chuva gelada",71:"Neve fraca",73:"Neve",75:"Neve forte",77:"Granizo fino",
-  80:"Pancadas de chuva",81:"Pancadas de chuva",82:"Pancadas fortes",85:"Neve",86:"Neve",95:"Tempestade",96:"Tempestade com granizo",99:"Tempestade com granizo"};
+  80:"Pancadas de chuva",81:"Pancadas de chuva",82:"Pancadas fortes",85:"Neve",86:"Neve",95:"Tempestade",96:"Tempestade com granizo",97:"Tempestade forte",99:"Tempestade com granizo"};
 const cond = c => WMO[c] || "—";
 // Ícones de traço, no estilo de boletim meteorológico.
 const CLOUD = (y = 0) => `<path d="M7 ${18 + y}h10a4 4 0 0 0 .4-7.98A6 6 0 0 0 6.2 9.6 4.3 4.3 0 0 0 7 ${18 + y}z"/>`;
@@ -201,6 +201,13 @@ const icon = (c, day = 1) => {
 };
 const wet = c => c >= 51;
 const fmtDay = (s, o) => new Date(s + "T12:00").toLocaleDateString("pt-BR", o);
+const wd = s => fmtDay(s, { weekday: "short" }).replace(".", "");
+const hh = h => String(h).padStart(2, "0") + "h";
+// O que mostrar para o dia: código de chuva com chance baixa vira nuvens; chance alta sem código de chuva vira pancadas.
+const look = d => { const w = wet(d.c); return w && d.p < 30 ? (d.c >= 95 ? 3 : 2) : !w && d.p >= 50 ? 80 : d.c; };
+// Letras dos gráficos com o mesmo tamanho na tela, do celular ao computador.
+const fitText = el => { const w = el.getBoundingClientRect().width || 640; el.style.setProperty("--fs", Math.max(11, 12 * 640 / w).toFixed(1) + "px"); };
+addEventListener("resize", () => document.querySelectorAll("svg.chart").forEach(fitText));
 const r = Math.round;
 let loc = JSON.parse(localStorage.getItem("clima-loc") || "null") || DEF, data = null, span = 12;
 
@@ -208,25 +215,27 @@ async function getJSON(u) { const x = await fetch(u); if (!x.ok) throw new Error
 
 function hourLine(hs) {
   const firstRain = hs.find(h => h.p >= 50), max = Math.max(...hs.map(h => h.t)), min = Math.min(...hs.map(h => h.t));
-  const storm = hs.some(h => h.c >= 95);
-  if (storm) return "Risco de tempestade nas próximas horas. Guarda-chuva por perto.";
-  if (firstRain) return `Chuva provável a partir das ${firstRain.h}h (${firstRain.p}%).`;
-  if (max >= 33) return `Calorão: chega a ${r(max)}°. Hidrate-se.`;
-  if (min <= 12) return `Friozinho: mínima de ${r(min)}°. Leve um casaco.`;
-  if (hs.every(h => h.c <= 1)) return "Céu aberto, sem chuva à vista.";
-  return `Tempo firme, entre ${r(min)}° e ${r(max)}°.`;
+  const storm = hs.some(h => h.c >= 95 && h.p >= 30);
+  if (storm) return "risco de trovoadas. Guarda-chuva por perto.";
+  if (firstRain) return `chuva provável a partir das ${hh(firstRain.h)} (${firstRain.p}%).`;
+  if (max >= 33) return `calor, até ${r(max)}°. Hidrate-se.`;
+  if (min <= 12) return `frio, mínima de ${r(min)}°. Leve um casaco.`;
+  if (hs.every(h => h.c <= 1)) return "céu aberto, sem chuva à vista.";
+  return `tempo firme, entre ${r(min)}° e ${r(max)}°.`;
 }
 function dayLine(d) {
-  if (d.c >= 95) return "Tempestades isoladas";
-  if (d.p >= 70) return d.mm >= 20 ? "Chuva forte, atenção" : "Dia chuvoso";
-  if (d.p >= 40) return "Pancadas à tarde";
-  if (d.max >= 34) return "Muito quente e abafado";
+  const e = look(d);
+  if (e >= 95) return d.p >= 60 ? "Tempestades" : "Risco de trovoadas";
+  if (wet(e)) return d.p >= 60 ? (d.mm >= 20 ? "Chuva forte, atenção" : "Dia chuvoso") : "Pancadas isoladas";
+  if (d.max >= 34) return "Muito quente";
   if (d.min <= 10) return "Madrugada fria";
-  if (d.c <= 1) return "Sol o dia todo";
-  return "Sol entre nuvens";
+  if (e <= 1) return d.p >= 20 ? "Sol, com chance de pancada" : "Sol o dia todo";
+  if (e === 2) return "Sol entre nuvens";
+  if (e === 3) return "Céu nublado";
+  return "Neblina pela manhã";
 }
 function rangeLine(ds) {
-  const rainy = ds.filter(d => d.p >= 60).length, hot = Math.max(...ds.map(d => d.max)), cool = Math.min(...ds.map(d => d.min));
+  const rainy = ds.filter(d => d.p >= 50 || d.mm >= 10).length, hot = Math.max(...ds.map(d => d.max)), cool = Math.min(...ds.map(d => d.min));
   const wettest = ds.reduce((a, b) => b.mm > a.mm ? b : a);
   if (rainy >= ds.length / 2) return `Período úmido: chuva em ${rainy} de ${ds.length} dias, mais forte ${fmtDay(wettest.date, { weekday: "long" })}.`;
   if (rainy === 0) return `Seca no período, máximas até ${r(hot)}°.`;
@@ -253,11 +262,11 @@ function drawNow() {
   $("nowC").textContent = cond(c.weather_code);
   $("nowIco").innerHTML = icon(c.weather_code, c.is_day);
   const hs = hoursFrom(12);
-  $("nowLine").textContent = hourLine(hs);
+  $("nowLine").textContent = "Próximas 12 horas: " + hourLine(hs);
   const sun = s => s.slice(11, 16);
   $("facts").innerHTML = [
     [r(c.apparent_temperature) + "°", "sensação"], [c.relative_humidity_2m + "%", "umidade"],
-    [r(c.wind_speed_10m) + " km/h", "vento"], [r(d0.uv_index_max[0] ?? 0), "índice UV"],
+    [r(c.wind_speed_10m) + " km/h", "vento"], [r(d0.uv_index_max[0] ?? 0), "UV máx. hoje"],
     [r(d0.temperature_2m_max[0]) + "° / " + r(d0.temperature_2m_min[0]) + "°", "máx / mín hoje"],
     [(d0.precipitation_probability_max[0] ?? 0) + "%", "chuva hoje"], [sun(d0.sunrise[0]), "nascer do sol"], [sun(d0.sunset[0]), "pôr do sol"]
   ].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join("");
@@ -273,17 +282,18 @@ function hoursFrom(n) {
 
 function drawHours() {
   const hs = hoursFrom(span);
-  $("hLine").textContent = hourLine(hs);
+  $("hLine").textContent = `Próximas ${span} horas: ` + hourLine(hs);
   $("hours").innerHTML = hs.map(x => `<div><small>${String(x.h).padStart(2, "0")}h</small><span style="font-size:24px">${icon(x.c, x.day)}</span><b>${r(x.t)}°</b><span class="r">${x.p ? x.p + "%" : "&nbsp;"}</span></div>`).join("");
-  const W = 640, H = 200, L = 30, R = 10, T = 18, B = 26, n = hs.length, xs = i => L + (W - L - R) * (i + 0.5) / n;
+  const W = 640, H = 200, L = 14, R = 44, T = 18, B = 26, n = hs.length, xs = i => L + (W - L - R) * (i + 0.5) / n;
   const tMin = Math.floor(Math.min(...hs.map(x => x.t)) - 1), tMax = Math.ceil(Math.max(...hs.map(x => x.t)) + 1);
   const ty = t => T + (H - T - B) * (1 - (t - tMin) / (tMax - tMin || 1)), py = p => H - B - (H - T - B) * p / 100;
   const bw = (W - L - R) / n * 0.6;
   let s = `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="currentColor" stroke-opacity=".25"/>`;
+  s += [0, 50, 100].map(p => `<line x1="${L}" x2="${W - R}" y1="${py(p)}" y2="${py(p)}" stroke="var(--rain)" stroke-opacity=".15"/><text x="${W - R + 6}" y="${py(p) + 4}" style="fill:var(--rain)">${p}%</text>`).join("");
   s += hs.map((x, i) => `<rect x="${xs(i) - bw / 2}" y="${py(x.p)}" width="${bw}" height="${H - B - py(x.p)}" rx="3" fill="var(--rain)" fill-opacity=".45"/>`).join("");
   s += `<path d="${hs.map((x, i) => (i ? "L" : "M") + xs(i).toFixed(1) + " " + ty(x.t).toFixed(1)).join(" ")}" fill="none" stroke="var(--hot)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
-  s += hs.map((x, i) => `<circle cx="${xs(i)}" cy="${ty(x.t)}" r="3.5" fill="var(--hot)"/>` + (n <= 12 || i % 2 === 0 ? `<text x="${xs(i)}" y="${ty(x.t) - 8}" text-anchor="middle">${r(x.t)}°</text><text x="${xs(i)}" y="${H - 8}" text-anchor="middle">${x.h}h</text>` : "")).join("");
-  $("hChart").innerHTML = s;
+  s += hs.map((x, i) => `<circle cx="${xs(i)}" cy="${ty(x.t)}" r="3.5" fill="var(--hot)"/>` + (n <= 12 || i % 2 === 0 ? `<text x="${xs(i)}" y="${ty(x.t) - 8}" text-anchor="middle">${r(x.t)}°</text><text x="${xs(i)}" y="${H - 8}" text-anchor="middle">${hh(x.h)}</text>` : "")).join("");
+  $("hChart").innerHTML = s; fitText($("hChart"));
 }
 
 function dayList() {
@@ -291,20 +301,21 @@ function dayList() {
   return d.time.map((t, i) => ({ date: t, c: d.weather_code[i], max: d.temperature_2m_max[i], min: d.temperature_2m_min[i],
     mm: d.precipitation_sum[i] ?? 0, p: d.precipitation_probability_max[i] ?? 0 }));
 }
-function dayRows(ds) {
-  const lo = Math.min(...ds.map(d => d.min)), hi = Math.max(...ds.map(d => d.max)), w = hi - lo || 1;
-  return ds.map((d, i) => `<div class="day"><div class="d">${i === 0 ? "Hoje" : fmtDay(d.date, { weekday: "short" }).replace(".", "")}<small>${fmtDay(d.date, { day: "2-digit", month: "2-digit" })}</small></div>
-<div class="ico2" aria-hidden="true">${icon(d.c)}</div>
-<div class="t">${dayLine(d)}<em>${cond(d.c)}${d.p ? " · " + d.p + "% chuva" : ""}${d.mm >= 1 ? " · " + r(d.mm) + " mm" : ""}</em><div class="range"><i style="left:${(d.min - lo) / w * 100}%;right:${(hi - d.max) / w * 100}%"></i></div></div>
+function dayRows(ds, lo, hi) {
+  const w = hi - lo || 1;
+  return ds.map(d => `<div class="day"><div class="d">${d.date === data.daily.time[0] ? "Hoje" : wd(d.date)}<small>${fmtDay(d.date, { day: "2-digit", month: "2-digit" })}</small></div>
+<div class="ico2" aria-hidden="true">${icon(look(d))}</div>
+<div class="t">${dayLine(d)}<em>${cond(look(d))}${d.p ? " · " + d.p + "% chuva" : ""}${d.mm >= 1 ? " · " + r(d.mm) + " mm" : ""}</em><div class="range"><i style="left:${(d.min - lo) / w * 100}%;right:${(hi - d.max) / w * 100}%"></i></div></div>
 <div class="mm">${r(d.max)}° <span>${r(d.min)}°</span></div></div>`).join("");
 }
 function drawDays() {
   const all = dayList(), week = all.slice(0, 7), f14 = all.slice(0, 14);
   $("wLine").textContent = rangeLine(week);
-  $("week").innerHTML = dayRows(week);
+  const lo14 = Math.min(...f14.map(d => d.min)), hi14 = Math.max(...f14.map(d => d.max));
+  $("week").innerHTML = dayRows(week, lo14, hi14);
   $("fLine").textContent = rangeLine(f14);
-  $("days14").innerHTML = dayRows(f14.slice(7));
-  const W = 640, H = 230, L = 30, R = 10, T = 20, B = 40, n = f14.length, xs = i => L + (W - L - R) * (i + 0.5) / n;
+  $("days14").innerHTML = dayRows(f14.slice(7), lo14, hi14);
+  const W = 640, H = 250, L = 14, R = 14, T = 20, B = 60, n = f14.length, xs = i => L + (W - L - R) * (i + 0.5) / n;
   const lo = Math.floor(Math.min(...f14.map(d => d.min)) - 2), hi = Math.ceil(Math.max(...f14.map(d => d.max)) + 2);
   const ty = t => T + (H - T - B) * (1 - (t - lo) / (hi - lo || 1));
   const mmMax = Math.max(10, ...f14.map(d => d.mm)), my = mm => (H - B) - (H - T - B) * 0.45 * mm / mmMax, bw = (W - L - R) / n * 0.55;
@@ -313,8 +324,8 @@ function drawDays() {
   const line = (k, col) => `<path d="${f14.map((d, i) => (i ? "L" : "M") + xs(i).toFixed(1) + " " + ty(d[k]).toFixed(1)).join(" ")}" fill="none" stroke="var(${col})" stroke-width="3" stroke-linejoin="round"/>`;
   s += line("max", "--hot") + line("min", "--cold");
   s += f14.map((d, i) => `<text x="${xs(i)}" y="${ty(d.max) - 7}" text-anchor="middle">${r(d.max)}</text><text x="${xs(i)}" y="${ty(d.min) + 15}" text-anchor="middle">${r(d.min)}</text>
-<text x="${xs(i)}" y="${H - 22}" text-anchor="middle">${fmtDay(d.date, { weekday: "narrow" })}</text><text x="${xs(i)}" y="${H - 8}" text-anchor="middle">${d.date.slice(8)}</text>`).join("");
-  $("fChart").innerHTML = s;
+<text x="${xs(i)}" y="${H - 40}" text-anchor="middle">${wd(d.date)}</text><text x="${xs(i)}" y="${H - 24}" text-anchor="middle">${d.date.slice(8)}</text>${d.mm >= 1 ? `<text x="${xs(i)}" y="${H - 6}" text-anchor="middle" style="fill:var(--rain)">${r(d.mm)}</text>` : ""}`).join("");
+  $("fChart").innerHTML = s; fitText($("fChart"));
 }
 
 async function drawModels() {
@@ -323,7 +334,7 @@ async function drawModels() {
     const m = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&timezone=auto&forecast_days=14&daily=temperature_2m_max&models=ecmwf_ifs025,gfs_seamless,icon_seamless`);
     const keys = [["ecmwf_ifs025", "--hot"], ["gfs_seamless", "--cold"], ["icon_seamless", "--pink"]];
     const t = m.daily.time, vals = keys.flatMap(([k]) => m.daily["temperature_2m_max_" + k] || []).filter(v => v != null);
-    const W = 640, H = 210, L = 30, R = 10, T = 14, B = 34, n = t.length, xs = i => L + (W - L - R) * (i + 0.5) / n;
+    const W = 640, H = 210, L = 40, R = 10, T = 14, B = 34, n = t.length, xs = i => L + (W - L - R) * (i + 0.5) / n;
     const lo = Math.floor(Math.min(...vals) - 1), hi = Math.ceil(Math.max(...vals) + 1), ty = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo || 1));
     let s = "";
     for (let v = lo; v <= hi; v += Math.max(1, Math.round((hi - lo) / 4))) s += `<line x1="${L}" x2="${W - R}" y1="${ty(v)}" y2="${ty(v)}" stroke="currentColor" stroke-opacity=".1"/><text x="${L - 6}" y="${ty(v) + 4}" text-anchor="end">${v}°</text>`;
@@ -334,7 +345,7 @@ async function drawModels() {
       s += `<path d="${d}" fill="none" stroke="var(${col})" stroke-width="2.5" stroke-linejoin="round"/>`;
     }
     s += t.map((d, i) => `<text x="${xs(i)}" y="${H - 8}" text-anchor="middle">${d.slice(8)}</text>`).join("");
-    el.innerHTML = s;
+    el.innerHTML = s; fitText(el);
   } catch (e) { el.innerHTML = `<text x="10" y="30">Comparação indisponível agora.</text>`; }
 }
 
@@ -348,13 +359,13 @@ async function drawCptec() {
     if (!hit) throw new Error("sem cidade");
     const p = await getJSON(`https://brasilapi.com.br/api/cptec/v1/clima/previsao/${hit.id}/6`);
     $("cptecName").textContent = `Previsão oficial do CPTEC/INPE para ${p.cidade}, ${p.estado}.`;
-    box.innerHTML = p.clima.map(d => `<div><b>${fmtDay(d.data, { weekday: "short", day: "2-digit" })}</b>${d.condicao_desc}<br><span style="color:var(--hot)">${d.max}°</span> / <span style="color:var(--cold)">${d.min}°</span>${d.indice_uv ? `<br><small>UV ${d.indice_uv}</small>` : ""}</div>`).join("");
+    box.innerHTML = p.clima.map(d => `<div><b>${wd(d.data)}, ${d.data.slice(8)}</b>${d.condicao_desc}<br><span style="color:var(--hot)">${d.max}°</span> / <span style="color:var(--cold)">${d.min}°</span>${d.indice_uv ? `<br><small>UV ${d.indice_uv}</small>` : ""}</div>`).join("");
   } catch (e) { box.innerHTML = `<div style="grid-column:1/-1">O CPTEC não respondeu agora. Veja direto no site do CPTEC, na lista abaixo.</div>`; }
 }
 
 function drawChannels() {
   const city = loc.name.split(",")[0].trim(), uf = (loc.name.split(",")[1] || "").trim().toLowerCase();
-  const cptec = uf ? `https://www.cptec.inpe.br/previsao-tempo/${uf}/${slug(city)}` : "https://www.cptec.inpe.br/";
+  const cptec = "https://www.cptec.inpe.br/";
   const chs = [
     ["Climatempo", "Previsão hora a hora e 15 dias", "https://www.climatempo.com.br/"],
     ["INMET", "Instituto Nacional de Meteorologia, alertas oficiais", "https://portal.inmet.gov.br/"],
@@ -367,7 +378,7 @@ function drawChannels() {
 // radar
 let map, marker, frames = [], layers = [], fi = 0, timer = null;
 async function initMap() {
-  map = L.map("map", { zoomControl: true, attributionControl: false }).setView([loc.lat, loc.lon], 7);
+  map = L.map("map", { zoomControl: true, attributionControl: false, scrollWheelZoom: false, dragging: !L.Browser.mobile, tap: false }).setView([loc.lat, loc.lon], 7);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 12 }).addTo(map);
   marker = L.circleMarker([loc.lat, loc.lon], { radius: 7, color: "#13315c", weight: 3, fillOpacity: .9 }).addTo(map);
   try {
@@ -422,9 +433,11 @@ $("q").oninput = () => {
       const g = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=pt&countryCode=BR`);
       const ufs = { "Acre":"AC","Alagoas":"AL","Amapá":"AP","Amazonas":"AM","Bahia":"BA","Ceará":"CE","Distrito Federal":"DF","Espírito Santo":"ES","Goiás":"GO","Maranhão":"MA","Mato Grosso":"MT","Mato Grosso do Sul":"MS","Minas Gerais":"MG","Pará":"PA","Paraíba":"PB","Paraná":"PR","Pernambuco":"PE","Piauí":"PI","Rio de Janeiro":"RJ","Rio Grande do Norte":"RN","Rio Grande do Sul":"RS","Rondônia":"RO","Roraima":"RR","Santa Catarina":"SC","São Paulo":"SP","Sergipe":"SE","Tocantins":"TO" };
       $("sugs").innerHTML = "";
+      const seen = new Set();
       (g.results || []).forEach(c => {
         const b = document.createElement("button"); b.type = "button";
         const name = c.name + (ufs[c.admin1] ? ", " + ufs[c.admin1] : c.admin1 ? ", " + c.admin1 : "");
+        if (seen.has(name)) return; seen.add(name);
         b.textContent = name; b.onclick = () => setLoc({ lat: c.latitude, lon: c.longitude, name });
         $("sugs").append(b);
       });

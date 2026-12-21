@@ -225,6 +225,7 @@ function hourLine(hs) {
 }
 function dayLine(d) {
   const e = look(d);
+  if (wet(e) && d.mm >= 20) return "Chuva forte, atenção";
   if (e >= 95) return d.p >= 60 ? "Tempestades" : "Risco de trovoadas";
   if (wet(e)) return d.p >= 60 ? (d.mm >= 20 ? "Chuva forte, atenção" : "Dia chuvoso") : "Pancadas isoladas";
   if (d.max >= 34) return "Muito quente";
